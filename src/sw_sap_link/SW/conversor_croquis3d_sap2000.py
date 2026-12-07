@@ -1,10 +1,14 @@
-"""Croquis 3D de SOLIDWORKS (.SLDPRT) a SAP2000 (.SDB)."""
+"""Croquis 2D y 3D de SOLIDWORKS (.SLDPRT) a SAP2000 (.SDB)."""
 from __future__ import annotations
 
 import math
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+
+from sw_sap_link.SW.sketch_geometry import (
+    point3, sw_value, sw_array, sw_features, extract_sketch_segments,
+)
 
 
 @dataclass(frozen=True)
@@ -57,99 +61,10 @@ def transform_lines(lines: list[Line3D], mapping: tuple[str, str, str]) -> list[
             for line in lines]
 
 
-def point3(obj, multiplier: float) -> tuple[float, float, float]:
-    """Adapta un punto COM de SOLIDWORKS a coordenadas en metros."""
-    if hasattr(obj, "X"):
-        return tuple(float(getattr(obj, axis)) * multiplier for axis in "XYZ")
-    return tuple(float(obj[i]) * multiplier for i in range(3))
-
-
-def sw_value(obj, member: str):
-    """Lee un miembro sin argumentos de SOLIDWORKS con COM dinámico.
-
-    pywin32 puede devolver *ya evaluado* FirstFeature, GetNextFeature,
-    GetSpecificFeature2, etc. Aunque CDispatch sea callable, NO hay que
-    ejecutar el objeto retornado como una función: eso genera -2147352573.
-    """
-    value = getattr(obj, member)
-    if hasattr(value, "_oleobj_"):
-        return value
-    return value() if callable(value) else value
-
-
-def sw_array(value):
-    """SOLIDWORKS retorna a veces tuplas, None o un solo objeto COM."""
-    if value is None:
-        return []
-    if isinstance(value, (tuple, list)):
-        return list(value)
-    return [value]
-
-
-def sw_features(model, log):
-    """Preferir FeatureManager.GetFeatures(False) al recorrido FirstFeature."""
-    try:
-        manager = sw_value(model, "FeatureManager")
-        features = sw_array(manager.GetFeatures(False))
-        log(f"SOLIDWORKS: {len(features)} operaciones obtenidas del árbol de diseño.")
-        return features
-    except Exception as exc:
-        log(f"SOLIDWORKS: GetFeatures no disponible ({type(exc).__name__}); "
-            "probando recorrido FirstFeature.")
-        out = []
-        feature = sw_value(model, "FirstFeature")
-        # No permitir un bucle infinito en una instalación COM defectuosa.
-        while feature is not None:
-            out.append(feature)
-            if len(out) > 100000:
-                raise RuntimeError("Se superaron 100000 operaciones recorriendo SOLIDWORKS.")
-            feature = sw_value(feature, "GetNextFeature")
-        return out
-
-
 def extract_sldprt_lines(model, omit_construction: bool, log) -> list[Line3D]:
-    """Recorrer las operaciones de Croquis 3D y extraer líneas (metros)."""
-    lines: list[Line3D] = []
-    sketches, skipped_other, skipped_construction = 0, 0, 0
-    for feature in sw_features(model, log):
-        if feature is None or str(sw_value(feature, "GetTypeName2")) != "3DProfileFeature":
-            continue
-        sketch = sw_value(feature, "GetSpecificFeature2")
-        if sketch is None:
-            continue
-        sketches += 1
-        for seg in sw_array(sw_value(sketch, "GetSketchSegments")):
-            if seg is None:
-                continue
-            # swSketchLINE = 0; arcos/splines no son barras rectas.
-            if int(sw_value(seg, "GetType")) != 0:
-                skipped_other += 1
-                continue
-            if omit_construction and bool(sw_value(seg, "ConstructionGeometry")):
-                skipped_construction += 1
-                continue
-            try:
-                a_obj = sw_value(seg, "GetStartPoint2")
-                b_obj = sw_value(seg, "GetEndPoint2")
-            except Exception as exc:
-                raise RuntimeError(
-                    "SOLIDWORKS devolvió una línea pero no expone sus extremos "
-                    "GetStartPoint2/GetEndPoint2 a través de COM. "
-                    "Indica este mensaje para adaptar la interfaz SketchLine."
-                ) from exc
-            if a_obj is None or b_obj is None:
-                skipped_other += 1
-                continue
-            lines.append(Line3D(point3(a_obj, 1.0), point3(b_obj, 1.0)))
-    log(f"SOLIDWORKS: {sketches} croquis 3D, {len(lines)} líneas rectas, "
-        f"{skipped_construction} líneas de construcción omitidas, "
-        f"{skipped_other} entidades adicionales omitidas.")
-    if not lines:
-        if skipped_construction:
-            raise ValueError("Se omitieron todas las líneas de construcción. Desmarca la "
-                             "casilla 'Omitir líneas de construcción de SOLIDWORKS'.")
-        raise ValueError("No se encontraron líneas rectas en croquis 3D del archivo .SLDPRT.")
-    return lines
+    """Extraer líneas de croquis 2D y 3D en coordenadas globales (metros)."""
+    return [Line3D(line.a, line.b)
+            for line in extract_sketch_segments(model, omit_construction, log)]
 
 
 def load_sldprt(path: Path, omit_construction: bool, log) -> list[Line3D]:
@@ -274,7 +189,7 @@ def write_sdb(path: Path, nodes, edges, log, *, after_save=None, close_after=Tru
 def convert(input_path: Path, output_path: Path, tolerance_mm: float,
             omit_construction: bool, axis_mode: str,
             custom_axes: tuple[str, str, str], log, *, after_save=None, close_after=True):
-    """Primera importación: solo geometría de croquis 3D SLDPRT.
+    """Primera importación: solo geometría de croquis 2D y 3D SLDPRT.
 
     Se rechazan formatos y modos fuera del contrato actual, sin rutas heredadas.
     """

@@ -9,7 +9,7 @@
 
 ## Descripción
 
-CAD–SAP Link es una aplicación de escritorio que permite transferir la geometría de croquis 3D de SOLIDWORKS (`.SLDPRT`) a modelos de análisis estructural SAP2000 (`.SDB`) y sincronizar manualmente los cambios geométricos posteriores.
+CAD–SAP Link es una aplicación de escritorio que permite transferir la geometría de croquis 2D y 3D de SOLIDWORKS (`.SLDPRT`) a modelos de análisis estructural SAP2000 (`.SDB`) y sincronizar manualmente los cambios geométricos posteriores.
 
 El objetivo es reducir la reconstrucción manual del modelo analítico cuando cambia la geometría CAD, mantener la correspondencia entre líneas y barras (Frames) y conservar, en la medida en que lo permiten las verificaciones implementadas, las asignaciones estructurales existentes.
 
@@ -17,7 +17,7 @@ La aplicación utiliza las APIs COM de SOLIDWORKS y SAP2000. No es un lector ind
 
 ## Características principales
 
-- **Creación inicial del modelo:** convierte líneas de croquis 3D en nodos y Frames de SAP2000, sin asignar perfiles, cargas ni apoyos de ingeniería por parte del sincronizador.
+- **Creación inicial del modelo:** convierte líneas de croquis 2D y 3D en nodos y Frames de SAP2000, sin asignar perfiles, cargas ni apoyos de ingeniería por parte del sincronizador.
 - **Vinculación persistente:** mantiene la asociación CAD → SDB y la correspondencia geométrica entre líneas CAD y barras SAP2000.
 - **Verificación geométrica:** identifica altas, bajas y modificaciones antes de aplicar cambios; controla tolerancias, ambigüedades y coherencia del vínculo.
 - **Sincronización incremental:** aplica cambios compatibles mediante una revisión del modelo, con comprobaciones y respaldo previo a la publicación. Las eliminaciones requieren confirmación explícita.
@@ -44,24 +44,28 @@ No se ha certificado una matriz de versiones de SOLIDWORKS, SAP2000 y Python. La
 
 ## Instalación
 
-En una terminal CMD de Windows, una vez publicado el repositorio:
+En Windows, descarga el ZIP y descomprímelo, o clona el repositorio:
 
 ```bat
 git clone https://github.com/alibert28/CAD-SAP2000_Link.git
 cd CAD-SAP2000_Link
-py -m venv .venv
-.venv\Scripts\activate.bat
-python -m pip install -r requirements.txt
-python main.py
 ```
 
-Si descargaste el proyecto como ZIP, descomprímelo y abre la terminal en la carpeta que contiene `main.py`; omite los comandos de clonación.
+1. Instala Python 3.10 o superior con el launcher `py.exe`/`pyw.exe` y Tkinter.
+2. Ejecuta `INSTALAR.bat` una vez (y cuando cambien las dependencias). Instala desde `requirements.txt` y verifica los módulos COM y Tkinter. Requiere acceso al índice de paquetes de Python.
+3. Ejecuta `INICIAR.bat` para abrir CAD–SAP Link sin consola. No instala dependencias.
 
-También puedes iniciar la aplicación con `INICIAR.bat` (utiliza `pyw.exe` para evitar una consola visible). Este lanzador requiere que las dependencias estén instaladas en el intérprete seleccionado por el launcher de Python. Si instalaste las dependencias en `.venv`, usa preferentemente `python main.py` con el entorno activado o `.venv\Scripts\pythonw.exe main.py`.
+Ambos archivos deben utilizar el mismo Python predeterminado. Evita activar otro entorno virtual para este flujo. Si trabajas en un entorno virtual propio, instala con `python -m pip install -r requirements.txt` y ejecuta `python main.py` desde ese entorno.
+
+### Geometría de croquis
+
+Se leen líneas rectas de croquis 2D (`ProfileFeature`) y 3D (`3DProfileFeature`), incluso combinados. Los puntos 2D se transforman del plano local al sistema global de SOLIDWORKS (metros) mediante la inversa de `ModelToSketchTransform`, antes del mapeo de ejes CAD → SAP. Se respeta la opción de omitir líneas de construcción. No se importan curvas ni aristas de sólidos; se leen las líneas de todos los croquis reconocidos, incluidos los utilizados en operaciones de modelado.
+
+Los identificadores de líneas 3D existentes conservan su formato. En vínculos previos, los croquis 2D anteriormente ignorados pueden aparecer como altas; revisa la vista de cambios antes de sincronizar. Si hay geometría duplicada o ambigua, se conservan los controles de seguridad existentes.
 
 ## Flujo de trabajo
 
-1. Abre **Sincronización** y selecciona la pieza SOLIDWORKS (`.SLDPRT`) con el croquis 3D guardado. También puedes detectar el documento activo.
+1. Abre **Sincronización** y selecciona la pieza SOLIDWORKS (`.SLDPRT`) con los croquis 2D o 3D guardados. También puedes detectar el documento activo.
 2. Selecciona o revisa la ruta del SDB. Si hay una asociación previa, la aplicación recupera la ruta vinculada; no reasocia silenciosamente otro modelo.
 3. Antes del primer vínculo, configura ejes y tolerancia. El mapeo predeterminado es **SAP X = −CAD Z, SAP Y = −CAD X, SAP Z = CAD Y**.
 4. Si el destino no existe, utiliza **Crear SDB inicial**. Si tienes un SDB existente sin vínculo, usa **Crear vínculo** para comprobar la correspondencia geométrica; no lo recrees innecesariamente.
@@ -100,6 +104,7 @@ Estos archivos se generan durante el trabajo y no forman parte del código fuent
 CAD-SAP2000_Link/
 ├── main.py                    # Punto de entrada
 ├── INICIAR.bat                # Lanzador de Windows
+├── INSTALAR.bat               # Instalador de dependencias
 ├── requirements.txt           # Dependencias Python
 ├── run_tests.py               # Ejecutor de pruebas unittest
 ├── src/
@@ -156,6 +161,7 @@ python tools\resumen_diagnosticos.py "%CAD_SAP_PROFILE_DIR%"
 ## Documentación técnica
 
 - [Arquitectura actual](docs/ORGANIZACION.md)
+- [Soporte de croquis 2D/3D y validación manual](docs/CROQUIS_2D_3D.md)
 - [Limpieza de distribución](docs/LIMPIEZA.md)
 - [Fase 25 — UX y separación de estados](docs/FASE25_UX_ESTADOS.md)
 - [Fase 26 — Control de sesiones privadas SAP2000](docs/FASE26_CONTROL_SESIONES.md)

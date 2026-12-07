@@ -422,7 +422,7 @@ class Window:
         ttk.Separator(rec,orient='horizontal').pack(fill='x',pady=(0,14))
         ttk.Label(rec,text='2 · Reconstruir el .cadlink.json desde SOLIDWORKS + SAP2000',
                   font=('Segoe UI',11,'bold')).pack(anchor='w')
-        ttk.Label(rec,text='Lee el Croquis 3D y los Frames del SDB abierto, y exige coincidencia geométrica '
+        ttk.Label(rec,text='Lee los croquis 2D/3D y los Frames del SDB abierto, y exige coincidencia geométrica '
                   'uno a uno. Si hay ambigüedad se detiene. No modifica el SDB ni sus propiedades. '
                   'Guarda el modelo en SAP2000 antes de comenzar.',
                   wraplength=940).pack(anchor='w',pady=(3,9))

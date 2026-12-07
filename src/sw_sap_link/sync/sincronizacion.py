@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sw_sap_link import project_files as pf
+from sw_sap_link.SW.sketch_geometry import EXTRACTION_PHASE, NoSketchLines
 
 
 @dataclass(frozen=True)
@@ -60,42 +61,26 @@ def _extract_tagged(model, omit_construction, axis, core, log, progress=None):
             'guarda manualmente la pieza antes de comparar.')
     else:
         if dirty:
-            raise RuntimeError('El Croquis 3D tiene cambios sin guardar en SOLIDWORKS. '
+            raise RuntimeError('La pieza tiene cambios sin guardar en SOLIDWORKS. '
                                'Guarda el archivo .SLDPRT (Ctrl+S) y vuelve a comparar.')
-    log('Leyendo ID de cada segmento del Croquis 3D...')
-    if progress: progress('Extrayendo segmentos del Croquis 3D…')
+    log('Leyendo ID de cada segmento de croquis 2D/3D...')
+    if progress: progress(EXTRACTION_PHASE + '…')
     tagged = []
-    sketches = 0
-    omitted = 0
-    for feature in core.sw_features(model, log):
-        if feature is None or str(core.sw_value(feature, 'GetTypeName2')) != '3DProfileFeature':
-            continue
-        sketch = core.sw_value(feature, 'GetSpecificFeature2')
-        if sketch is None:
-            continue
-        sketches += 1
+    try:
+        lines = core.extract_sketch_segments(model, omit_construction, log)
+    except NoSketchLines as exc:
+        raise RuntimeError(str(exc)) from exc
+    for line in lines:
         try:
-            name = str(core.sw_value(feature, 'Name'))
+            name = core.sw_value(line.feature, 'Name')
         except Exception:
-            name = str(core.sw_value(feature, 'Name2'))
-        if not name.strip():
-            raise RuntimeError('Un croquis 3D no tiene nombre; no es seguro vincularlo.')
-        for seg in core.sw_array(core.sw_value(sketch, 'GetSketchSegments')):
-            if seg is None:
-                continue
-            if int(core.sw_value(seg, 'GetType')) != 0:
-                omitted += 1
-                continue
-            if omit_construction and bool(core.sw_value(seg, 'ConstructionGeometry')):
-                omitted += 1
-                continue
-            key = ident(name, core.sw_value(seg, 'GetID'))
-            p1 = core.point3(core.sw_value(seg, 'GetStartPoint2'), 1.0)
-            p2 = core.point3(core.sw_value(seg, 'GetEndPoint2'), 1.0)
-            tagged.append(Segmento(key, core.map_coordinates(p1, axis), core.map_coordinates(p2, axis)))
-    log(f'SOLIDWORKS: {sketches} croquis, {len(tagged)} lineas vinculables, {omitted} otras entidades omitidas.')
-    if not tagged:
-        raise RuntimeError('No hay segmentos lineales en el SLDPRT.')
+            name = core.sw_value(line.feature, 'Name2')
+        if name is None or not str(name).strip():
+            raise RuntimeError('Un croquis no tiene nombre; no es seguro vincularlo.')
+        key = ident(name, core.sw_value(line.segment, 'GetID'))
+        tagged.append(Segmento(key, core.map_coordinates(line.a, axis),
+                                core.map_coordinates(line.b, axis)))
+    log(f'SOLIDWORKS: {len(tagged)} líneas vinculables con identificadores.')
     if len({s.key for s in tagged}) != len(tagged):
         raise RuntimeError('IDs de segmento duplicados; revisa nombres de croquis y lineas.')
     return tagged

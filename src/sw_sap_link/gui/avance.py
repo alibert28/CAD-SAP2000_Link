@@ -5,15 +5,17 @@ Solo avanza al recibir una etapa documentada o un contador de entidades.
 """
 from __future__ import annotations
 
+from sw_sap_link.SW.sketch_geometry import EXTRACTION_PHASE
+
 PLANS = {
     'sw': ('Buscando SOLIDWORKS abierto', 'Leyendo documento activo de SOLIDWORKS'),
     'connect': ('Conectando a la instancia activa de SAP2000', 'Leyendo geometría de Frames SAP2000'),
-    'link': ('Extrayendo segmentos del Croquis 3D',
+    'link': (EXTRACTION_PHASE,
              'Conectando a SAP2000 para crear vínculo',
              'Leyendo geometría de Frames SAP2000',
              'Vinculando líneas y Frames'),
     'compare': ('Verificando vínculo y leyendo SOLIDWORKS',
-                'Extrayendo segmentos del Croquis 3D',
+                EXTRACTION_PHASE,
                 'Conectando al modelo activo de SAP2000',
                 'Leyendo geometría de Frames SAP2000',
                 'Leyendo perfiles SAP2000',
@@ -21,7 +23,7 @@ PLANS = {
                 'Leyendo apoyos SAP2000',
                 'Preparando inventario completo'),
     'apply': ('Validando archivos y configuración',
-              'Extrayendo segmentos del Croquis 3D',
+              EXTRACTION_PHASE,
               'Verificando SAP2000 y asignaciones actuales',
               'Comprobando integridad de la revisión',
               'Preparando copia de seguridad',
@@ -49,7 +51,7 @@ PLANS = {
                     'Leyendo apoyos y cargas de nudos',
                     'Guardando inventario estructural'),
     'rebuild_link': ('Leyendo líneas e identificadores de SOLIDWORKS',
-                     'Extrayendo segmentos del Croquis 3D', 'Leyendo Frames del SDB abierto',
+                     EXTRACTION_PHASE, 'Leyendo Frames del SDB abierto',
                      'Leyendo geometría de Frames SAP2000', 'Vinculando líneas y Frames',
                      'Guardando nuevo vínculo tras verificación geométrica'),
 }
